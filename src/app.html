@@ -72,6 +72,7 @@
   .chip span { font-size: 11px; opacity: .85; letter-spacing: .4px; text-transform: uppercase; }
   .foot { margin-top: 16px; text-align: center; font-size: 12px; opacity: .7; line-height: 1.5; }
   #err { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 14px; background: rgba(0,0,0,.28); font-size: 14px; }
+  #a2hs { display: block; width: 100%; margin-top: 14px; padding: 13px; border: 1px solid rgba(255,255,255,.3); border-radius: 18px; background: rgba(255,255,255,.2); color: #fff; font: 600 15px inherit; font-family: inherit; }
   .fade { animation: fadein .5s ease both; }
   @keyframes fadein { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
 </style>
@@ -141,6 +142,11 @@ function paintSky(key, night) {
   document.getElementById('fx').innerHTML = fx;
 }
 
+const homeBtn = () => '<button id="a2hs" onclick="Telegram.WebApp.addToHomeScreen()">📲 Agregar a la pantalla de inicio</button>';
+let canHome = false;
+if (tg && tg.checkHomeScreenStatus && tg.addToHomeScreen) {
+  try { tg.checkHomeScreenStatus((st) => { canHome = st === 'missed' || st === 'unknown'; if (canHome) { const f = document.querySelector('.foot'); if (f && !document.getElementById('a2hs')) f.insertAdjacentHTML('beforebegin', homeBtn()); } }); } catch (e) {}
+}
 const pad2 = (n) => String(n).padStart(2, '0');
 function hourCol(r, i) {
   const newday = i > 0 && r.h === 0;
@@ -177,6 +183,7 @@ function render(D) {
       <div class="chip"><b>${D.wind}</b><span>Viento km/h</span></div>
       <div class="chip"><b>${D.uv}</b><span>Índice UV</span></div>
     </div>
+    ${canHome ? homeBtn() : ''}
     <div id="err"></div>
     <div class="foot">Actualizado ${D.updated} h · se renueva solo cada 5 minutos<br>Ahora: ${D.obs ? 'observado en ' + D.obs : 'estimado por modelo'} · Pronóstico: ECMWF · GFS · ICON</div>`;
   const sc = document.querySelector('.scroller'); if (sc) sc.scrollLeft = scrollPos;
