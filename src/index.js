@@ -30,7 +30,7 @@ export async function fetchWeather() {
   url.search = new URLSearchParams({
     latitude: LAT, longitude: LON, timezone: TZ, forecast_days: 1, models: MODELS.join(','),
     current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,is_day',
-    hourly: 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,wind_gusts_10m,weather_code,uv_index',
+    hourly: 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,wind_gusts_10m,weather_code,uv_index,cloud_cover',
   }).toString();
   const res = await fetch(url, { headers: { 'User-Agent': 'bot-clima-baires' } });
   if (!res.ok) throw new Error(`Open-Meteo ${res.status}: ${await res.text()}`);
@@ -49,7 +49,10 @@ export function combine(data) {
       h: Number(t.slice(11, 13)),
       temp: avg(pick('temperature_2m')),
       feels: avg(pick('apparent_temperature')),
-      pop: avg(pops),
+      pop: max(pops), // el más alto entre modelos: para llevar paraguas conviene pecar de cauto
+      popAvg: avg(pops),
+      cloud: avg(pick('cloud_cover')),
+      storm: codes.some((c) => c >= 95),
       popSpread: (max(pops) ?? 0) - (min(pops) ?? 0),
       mm: avg(pick('precipitation')),
       gust: avg(pick('wind_gusts_10m')),
@@ -60,71 +63,82 @@ export function combine(data) {
   return rows;
 }
 
-const BLOCKS = [['Madrugada', 0, 6], ['Mañana', 6, 12], ['Tarde', 12, 19], ['Noche', 19, 24]];
+const pad = (s, n) => String(s).padStart(n, ' ');
+const mmTxt = (mm) => (mm < 0.1 ? '0' : mm.toFixed(1).replace('.', ','));
 
-function rainLine(rows) {
-  const pop = max(rows.map((r) => r.pop)) ?? 0;
-  const mm = rows.reduce((s, r) => s + (r.mm || 0), 0);
-  if (pop < 20 && mm < 0.2) return '🌂 seco';
-  return `🌧️ ${r0(pop)}% · ${mm < 0.1 ? 'menos de 0,1' : mm.toFixed(1).replace('.', ',')} mm`;
+function icon(r) {
+  const night = r.h < 6 || r.h >= 20;
+  if (r.storm && r.pop >= 30) return '⛈️';
+  if (r.pop >= 60 || r.mm >= 2) return '🌧️';
+  if (r.pop >= 30 || r.mm >= 0.3) return '🌦️';
+  if (r.cloud < 20) return night ? '🌙' : '☀️';
+  if (r.cloud < 50) return night ? '🌙' : '🌤️';
+  if (r.cloud < 80) return '⛅';
+  return '☁️';
+}
+
+function headline(rows) {
+  const storm = rows.filter((r) => r.storm && r.pop >= 30);
+  const wet = rows.filter((r) => r.pop >= 40 || r.mm >= 0.5);
+  const spans = (list) => {
+    const out = [];
+    let s0 = list[0].h, p = list[0].h;
+    for (const r of list.slice(1)) { if (r.h === p + 1) p = r.h; else { out.push([s0, p]); s0 = p = r.h; } }
+    out.push([s0, p]);
+    return out.map(([a, b]) => (a === b ? `${a} h` : `${a} a ${b + 1} h`)).join(' y ');
+  };
+  if (storm.length) return `⛈️ <b>Tormentas probables</b> ${spans(storm)}. Llevá paraguas.`;
+  if (wet.length) return `☔ <b>Lluvia probable</b> ${spans(wet)}. Llevá paraguas.`;
+  const popMax = max(rows.map((r) => r.pop)) ?? 0;
+  if (popMax >= 20) return `🌂 Poco probable que llueva (hasta ${r0(popMax)}%), pero no se descarta un chubasco.`;
+  return '✅ Sin lluvia prevista.';
 }
 
 export function buildMessage(data, { fromHour = 0, now = new Date() } = {}) {
   const rows = combine(data);
   const day = rows.filter((r) => r.h >= fromHour);
   const cur = data.current;
-  const [desc, emo] = wmo(cur.weather_code);
+  const curRow = rows.find((r) => r.h === fromHour) || rows[0];
+  const [desc] = wmo(cur.weather_code);
+  const curIcon = icon({ ...curRow, h: Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hour12: false }).format(now)) });
 
-  const tmax = max(day.map((r) => r.temp));
-  const tmin = min(day.map((r) => r.temp));
+  const tmax = max(rows.map((r) => r.temp));
+  const tmin = min(rows.map((r) => r.temp));
   const feelsMax = max(day.map((r) => r.feels));
   const gustMax = max(day.map((r) => r.gust));
   const uvMax = max(day.map((r) => r.uv));
-  const popMax = max(day.map((r) => r.pop)) ?? 0;
   const mmTot = day.reduce((s, r) => s + (r.mm || 0), 0);
-  const peak = day.reduce((b, r) => (r.temp > (b?.temp ?? -99) ? r : b), null);
 
   const fecha = new Intl.DateTimeFormat('es-AR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(now);
   const L = [];
-  L.push(`${emo} <b>Buenos Aires — ${fecha}</b>`);
+  L.push(`📍 <b>Buenos Aires</b> · ${fecha}`);
   L.push('');
-  L.push(`<b>Ahora:</b> ${r0(cur.temperature_2m)}° (sensación ${r0(cur.apparent_temperature)}°) · ${desc}`);
-  L.push(`💧 Humedad ${cur.relative_humidity_2m}% · 💨 viento ${r0(cur.wind_speed_10m)} km/h`);
+  L.push(`${curIcon}  <b>${r0(cur.temperature_2m)}°</b>  ${desc}`);
+  L.push(`↑ ${r0(tmax)}° · ↓ ${r0(tmin)}° · Sensación ${r0(cur.apparent_temperature)}°`);
+  L.push(`💧 ${cur.relative_humidity_2m}% · 💨 ${r0(cur.wind_speed_10m)} km/h`);
   L.push('');
-  L.push(`<b>Hoy:</b> mínima ${r0(tmin)}° · máxima ${r0(tmax)}°${peak ? ` (≈${peak.h} h)` : ''}`);
-  if (feelsMax - tmax >= 3) L.push(`🥵 Sensación térmica de hasta ${r0(feelsMax)}°`);
-  L.push('');
-  for (const [name, a, b] of BLOCKS) {
-    const bl = day.filter((r) => r.h >= a && r.h < b);
-    if (!bl.length) continue;
-    const [d, e] = wmo(bl[Math.floor(bl.length / 2)].code);
-    L.push(`${e} <b>${name}</b> ${r0(min(bl.map((r) => r.temp)))}–${r0(max(bl.map((r) => r.temp)))}° · ${rainLine(bl)}`);
-  }
+  L.push(headline(day));
   L.push('');
 
-  // Ventanas de lluvia: horas con prob ≥ 40% o ≥ 0,5 mm
-  const wet = day.filter((r) => r.pop >= 40 || r.mm >= 0.5);
-  if (wet.length) {
-    const spans = [];
-    let s = wet[0].h, p = wet[0].h;
-    for (const r of wet.slice(1)) { if (r.h === p + 1) p = r.h; else { spans.push([s, p]); s = p = r.h; } }
-    spans.push([s, p]);
-    L.push(`☔ <b>Llevá paraguas</b>: lluvia probable ${spans.map(([a, b]) => (a === b ? `${a} h` : `${a} a ${b + 1} h`)).join(' y ')}.`);
-  } else if (popMax >= 20) {
-    L.push(`🌂 Poco probable que llueva (máx. ${r0(popMax)}%), pero no se descarta algún chubasco.`);
-  } else {
-    L.push('✅ Sin lluvia prevista.');
-  }
-  if (mmTot >= 0.5) L.push(`Acumulado estimado: ${mmTot.toFixed(1).replace('.', ',')} mm.`);
-  if (gustMax >= 50) L.push(`💨 Ráfagas de hasta ${r0(gustMax)} km/h.`);
-  if (uvMax >= 6) L.push(`🧴 UV ${r0(uvMax)} al mediodía: protector solar.`);
-  if (tmax >= 32) L.push('🔥 Calor fuerte: hidratate y evitá el sol de 12 a 16 h.');
-  if (tmin <= 8) L.push('🧥 Frío: abrigate.');
+  // Tira hora por hora: cada hora las próximas 10, después cada 3 h
+  const first = day[0]?.h ?? 0;
+  const pick = day.filter((r) => r.h < first + 10 || (r.h - first) % 3 === 0);
+  L.push('<b>Hora por hora</b>');
+  L.push('<pre>' + pick.map((r) => `${pad(r.h, 2)}h ${icon(r)} ${pad(r0(r.pop), 3)}% ${pad(r0(r.temp), 2)}°`).join('\n') + '</pre>');
+  L.push('<i>% = probabilidad de lluvia</i>');
 
+  const extra = [];
+  if (mmTot >= 0.5) extra.push(`Acumulado estimado: ${mmTxt(mmTot)} mm.`);
+  if (feelsMax - tmax >= 3) extra.push(`🥵 Sensación de hasta ${r0(feelsMax)}°.`);
+  if (gustMax >= 50) extra.push(`💨 Ráfagas de hasta ${r0(gustMax)} km/h.`);
+  if (uvMax >= 6) extra.push(`🧴 UV ${r0(uvMax)}: protector solar.`);
+  if (tmax >= 32) extra.push('🔥 Calor fuerte: hidratate y evitá el sol de 12 a 16 h.');
+  if (tmin <= 8) extra.push('🧥 Frío: abrigate.');
   const spread = max(day.map((r) => r.popSpread)) ?? 0;
-  if (spread >= 50 && popMax >= 20) L.push('⚠️ Los modelos no coinciden en la lluvia de hoy: tomala con cautela.');
+  if (spread >= 50) extra.push('⚠️ Los modelos no coinciden en la lluvia: tomalo con cautela.');
+  if (extra.length) { L.push(''); L.push(...extra); }
   L.push('');
-  L.push('<i>Promedio de ECMWF, GFS e ICON (Open-Meteo)</i>');
+  L.push('<i>ECMWF · GFS · ICON (Open-Meteo)</i>');
   return L.join('\n');
 }
 
