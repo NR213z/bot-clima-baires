@@ -233,6 +233,11 @@ export default {
     const cmd = msg.text.trim().split(/[\s@]/)[0].toLowerCase();
     if (!chatIds(env).includes(id)) {
       await send(env, id, 'Este bot es privado.');
+      const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const u = msg.from || {};
+      const who = [u.first_name, u.last_name].filter(Boolean).join(' ') + (u.username ? ` (@${u.username})` : '');
+      const owner = chatIds(env)[0];
+      if (owner) await send(env, owner, `🔔 Alguien ajeno escribió al bot: <b>${esc(who || 'sin nombre')}</b>\nID: <code>${id}</code>\nMensaje: ${esc(msg.text.slice(0, 60))}`);
       return new Response('ok');
     }
     if (cmd === '/clima' || cmd === '/hoy') await send(env, id, await report(env, { onlyRemaining: true }), APP_BUTTON);
