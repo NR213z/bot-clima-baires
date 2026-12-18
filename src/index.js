@@ -166,10 +166,20 @@ export function buildMessage(data, { fromHour = 0, now = new Date() } = {}) {
 
   // Tira hora por hora: cada hora las próximas 10, después cada 3 h
   const first = day[0]?.h ?? 0;
-  const pick = day.filter((r) => r.h < first + 10 || (r.h - first) % 3 === 0);
-  L.push('<b>Hora por hora</b>');
-  L.push('<pre>' + pick.map((r) => `${pad(r.h, 2)}h ${icon(r)} ${pad(r0(r.pop), 3)}% ${pad(r0(r.temp), 2)}°`).join('\n') + '</pre>');
-  L.push('<i>% = probabilidad de lluvia</i>');
+  const near = day.filter((r) => r.h < first + 8);
+  const later = day.filter((r) => r.h >= first + 8 && (r.h - first) % 3 === 0);
+  const line = (r) => {
+    const rain = r0(r.pop);
+    const drop = rain >= 50 ? `☔ <b>${rain}%</b>` : rain >= 20 ? `💧 ${rain}%` : '<i>seco</i>';
+    return `${icon(r)} <b>${String(r.h).padStart(2, '0')}:00</b>   ${r0(r.temp)}°   ${drop}`;
+  };
+  L.push('🕐 <b>Hora por hora</b>');
+  L.push('<blockquote>' + near.map(line).join('\n') + '</blockquote>');
+  if (later.length) {
+    L.push('');
+    L.push('🔭 <b>Más tarde</b>');
+    L.push('<blockquote>' + later.map(line).join('\n') + '</blockquote>');
+  }
 
   const extra = [];
   if (mmTot >= 0.5) extra.push(`Acumulado estimado: ${mmTxt(mmTot)} mm.`);
