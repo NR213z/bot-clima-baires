@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<style>
+  /* Lienzo fijo 540x960 (9:16). Todas las animaciones duran 6s, 3s, 2s o 1s: el bucle es continuo. */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 540px; height: 960px; overflow: hidden; background: #000; }
+  body { font-family: 'Inter', 'Segoe UI', 'Noto Sans', 'DejaVu Sans', sans-serif; color: #fff; }
+  #stage { position: relative; width: 540px; height: 960px; overflow: hidden; background: var(--sky); }
+  #stage::before { content: ''; position: absolute; inset: 0; background: var(--sky2); animation: skyshift 6s ease-in-out infinite; }
+  @keyframes skyshift { 0%,100% { opacity: .0 } 50% { opacity: .55 } }
+
+  .layer { position: absolute; inset: 0; pointer-events: none; }
+  .cloud { position: absolute; fill: #fff; opacity: var(--cloud-op, .5); animation: drift linear infinite; }
+  @keyframes drift { from { transform: translateX(-380px) } to { transform: translateX(620px) } }
+  .drop { position: absolute; width: 2px; height: 26px; border-radius: 2px; background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,.75)); animation: fall 1s linear infinite; }
+  @keyframes fall { from { transform: translateY(-60px) rotate(12deg) } to { transform: translateY(980px) rotate(12deg) } }
+  .flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: flash 6s infinite; }
+  @keyframes flash { 0%,18%,100% { opacity: 0 } 19% { opacity: .55 } 20% { opacity: .05 } 21% { opacity: .4 } 24% { opacity: 0 } 61% { opacity: 0 } 62% { opacity: .35 } 64% { opacity: 0 } }
+  .star { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff; animation: twinkle 3s ease-in-out infinite; }
+  @keyframes twinkle { 0%,100% { opacity: .15 } 50% { opacity: 1 } }
+  .sun { position: absolute; right: -70px; top: -70px; width: 360px; height: 360px; border-radius: 50%;
+         background: radial-gradient(circle, rgba(255,240,170,.95) 0%, rgba(255,214,102,.55) 30%, rgba(255,214,102,0) 68%); animation: pulse 3s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { transform: scale(1); opacity: .85 } 50% { transform: scale(1.12); opacity: 1 } }
+  .moon { position: absolute; right: 40px; top: 50px; width: 100px; height: 100px; filter: drop-shadow(0 0 22px rgba(244,241,222,.55)); animation: pulse 6s ease-in-out infinite; }
+
+  .content { position: absolute; inset: 0; padding: 34px 28px 0; }
+  .loc { display: flex; align-items: center; gap: 10px; font-size: 26px; font-weight: 600; letter-spacing: -.3px; }
+  .loc svg { width: 24px; height: 24px; }
+  .date { margin: 2px 0 0 34px; font-size: 14px; font-weight: 500; opacity: .85; }
+  .temp { margin-top: 14px; font-size: 138px; line-height: 1; font-weight: 200; letter-spacing: -8px; text-shadow: 0 4px 30px rgba(0,0,0,.12); animation: bob 6s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
+  .desc { margin-top: 0; font-size: 28px; font-weight: 600; letter-spacing: -.4px; }
+  .minmax { margin-top: 12px; font-size: 17px; font-weight: 500; opacity: .95; }
+
+  .glass { margin-top: 14px; padding: 14px 14px 12px; border-radius: 24px; background: rgba(255,255,255,.17); border: 1px solid rgba(255,255,255,.28);
+           backdrop-filter: blur(12px); box-shadow: 0 10px 30px rgba(0,0,0,.10); }
+  .headline { font-size: 17px; line-height: 1.3; font-weight: 600; }
+  .title { font-size: 12px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; opacity: .8; margin-bottom: 8px; }
+  .cols { display: flex; justify-content: flex-start; position: relative; }
+  .col { width: 16.666%; text-align: center; font-weight: 500; }
+  .col .h { font-size: 15px; opacity: .9; }
+  .col .ic { width: 40px; height: 40px; margin: 4px auto 2px; animation: bob 3s ease-in-out infinite; }
+  .col:nth-child(even) .ic { animation-delay: -1.5s; }
+  .col .pop { font-size: 14px; opacity: .92; display: flex; align-items: center; justify-content: center; gap: 3px; height: 18px; }
+  .col .pop svg { width: 12px; height: 12px; }
+  .col .t { font-size: 19px; font-weight: 700; margin-top: 34px; }
+  .later .t { margin-top: 8px; }
+  .curve { position: absolute; left: 0; right: 0; top: 88px; height: 34px; width: 100%; overflow: visible; }
+  .curve path { fill: none; stroke: #ffd84d; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 6 0; }
+  .curve circle { fill: #fff; }
+  .chips { display: flex; gap: 8px; margin-top: 14px; }
+  .chip { flex: 1; padding: 9px 6px; border-radius: 18px; text-align: center; background: rgba(255,255,255,.17); border: 1px solid rgba(255,255,255,.25); }
+  .chip b { display: block; font-size: 20px; font-weight: 700; }
+  .chip span { font-size: 12px; opacity: .85; letter-spacing: .4px; text-transform: uppercase; }
+  .src { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 12px; opacity: .65; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="layer" id="sky"></div>
+  <div class="layer" id="fx"></div>
+  <div class="content" id="ui"></div>
+  <div class="src">Meta Web · ECMWF · GFS · ICON (Open-Meteo)</div>
+</div>
+<script>
+// Paletas por condición (cielo base + segundo tono que respira).
+const SKY = {
+  sun:       ['linear-gradient(180deg,#2f8df0 0%,#69b8f7 55%,#a9dcff 100%)', '#5fb0f5'],
+  fewclouds: ['linear-gradient(180deg,#3a86e0 0%,#72b2ee 55%,#b4d8f6 100%)', '#6aa9e6'],
+  partly:    ['linear-gradient(180deg,#4a7fc0 0%,#7fa7d3 55%,#b8cfe6 100%)', '#7399c6'],
+  cloud:     ['linear-gradient(180deg,#5d7491 0%,#8497b0 55%,#b0bccc 100%)', '#7d8fa8'],
+  shower:    ['linear-gradient(180deg,#4a6786 0%,#6d87a4 55%,#97abc0 100%)', '#62809f'],
+  rain:      ['linear-gradient(180deg,#34495f 0%,#52687f 55%,#7b8fa3 100%)', '#465d75'],
+  storm:     ['linear-gradient(180deg,#1f2433 0%,#3a3f57 55%,#5c6179 100%)', '#2c3146'],
+  night:     ['linear-gradient(180deg,#0b1535 0%,#1b2a5e 55%,#34477f 100%)', '#142048'],
+};
+const ICONS = {
+  sun:  '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="9" fill="#ffd84d"/><g stroke="#ffd84d" stroke-width="3" stroke-linecap="round"><path d="M24 4v6M24 38v6M4 24h6M38 24h6M10 10l4 4M34 34l4 4M38 10l-4 4M14 34l-4 4"/></g></svg>',
+  moon: '<svg viewBox="0 0 48 48"><path d="M32 6a18 18 0 1 0 10 30A15 15 0 0 1 32 6z" fill="#f4f1de"/></svg>',
+  cloud:'<svg viewBox="0 0 48 48"><path d="M14 36a9 9 0 0 1-1-17.9A12 12 0 0 1 36 17a9.5 9.5 0 0 1 1 19z" fill="#eef3f9"/></svg>',
+  fewclouds:'<svg viewBox="0 0 48 48"><circle cx="18" cy="17" r="8" fill="#ffd84d"/><path d="M16 38a8 8 0 0 1-1-15.9A11 11 0 0 1 36 24a8.5 8.5 0 0 1 1 14z" fill="#f2f6fb"/></svg>',
+  partly:'<svg viewBox="0 0 48 48"><circle cx="17" cy="16" r="7" fill="#ffd84d"/><path d="M15 39a9 9 0 0 1-1-17.9A12 12 0 0 1 37 24a9 9 0 0 1 1 15z" fill="#e6edf6"/></svg>',
+  shower:'<svg viewBox="0 0 48 48"><path d="M14 30a8 8 0 0 1-1-15.9A11 11 0 0 1 34 17a8.5 8.5 0 0 1 1 13z" fill="#dbe5f0"/><g stroke="#7cc4ff" stroke-width="3" stroke-linecap="round"><path d="M16 36l-2 6M25 36l-2 6M34 36l-2 6"/></g></svg>',
+  rain: '<svg viewBox="0 0 48 48"><path d="M14 29a8 8 0 0 1-1-15.9A11 11 0 0 1 34 16a8.5 8.5 0 0 1 1 13z" fill="#c4d1e0"/><g stroke="#5db4ff" stroke-width="3" stroke-linecap="round"><path d="M14 34l-3 8M22 34l-3 8M30 34l-3 8M38 34l-3 8"/></g></svg>',
+  storm:'<svg viewBox="0 0 48 48"><path d="M14 28a8 8 0 0 1-1-15.9A11 11 0 0 1 34 15a8.5 8.5 0 0 1 1 13z" fill="#aab6c8"/><path d="M26 27l-8 12h6l-3 8 11-14h-6z" fill="#ffd84d"/></svg>',
+};
+const LABEL = { sun: 'Despejado', fewclouds: 'Mayormente despejado', partly: 'Parcialmente nublado', cloud: 'Nublado', shower: 'Chubascos aislados', rain: 'Lluvia', storm: 'Tormenta', night: 'Despejado' };
+const DROP = '<svg viewBox="0 0 12 12"><path d="M6 1C6 1 2 5.5 2 8a4 4 0 0 0 8 0C10 5.5 6 1 6 1z" fill="#bfe4ff"/></svg>';
+const PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>';
+
+function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+
+function col(r) {
+  return `<div class="col"><div class="h">${r.h}:00</div><div class="ic">${ICONS[r.key]}</div><div class="pop">${DROP}${r.pop}%</div><div class="t">${r.temp}°</div></div>`;
+}
+
+function curvePath(list, width) {
+  const ts = list.map((r) => r.temp);
+  const lo = Math.min(...ts), hi = Math.max(...ts), span = Math.max(hi - lo, 2);
+  const step = width / list.length;
+  const pts = list.map((r, i) => [step * i + step / 2, 30 - ((r.temp - lo) / span) * 22]);
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+  return `<svg class="curve" viewBox="0 0 ${width} 38" preserveAspectRatio="none"><path d="${d}"/>${pts.map((p) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5"/>`).join('')}</svg>`;
+}
+
+function build(D) {
+  const key = D.night && (D.key === 'sun' || D.key === 'fewclouds') ? 'night' : D.key;
+  const pal = SKY[key] || SKY.cloud;
+  const stage = document.getElementById('stage');
+  stage.style.setProperty('--sky', pal[0]);
+  stage.style.setProperty('--sky2', pal[1]);
+  stage.style.setProperty('--cloud-op', ['sun'].includes(key) ? 0.0 : ['fewclouds', 'partly'].includes(key) ? 0.3 : 0.38);
+
+  const R = rnd(7);
+  let fx = '';
+  if (key === 'sun' || key === 'fewclouds') fx += '<div class="sun"></div>';
+  if (key === 'night' || D.night) { fx += '<svg class="moon" viewBox="0 0 48 48"><path d="M32 6a18 18 0 1 0 10 30A15 15 0 0 1 32 6z" fill="#f4f1de"/></svg>'; for (let i = 0; i < 40; i++) fx += `<div class="star" style="left:${R() * 540}px;top:${R() * 520}px;animation-delay:-${(R() * 3).toFixed(2)}s"></div>`; }
+  const nClouds = { sun: 0, fewclouds: 2, partly: 4, cloud: 6, shower: 5, rain: 6, storm: 6, night: 1 }[key];
+  for (let i = 0; i < nClouds; i++) {
+    const dur = i % 2 ? 6 : 3; const w = 220 + R() * 160;
+    fx += `<svg class="cloud" style="top:${40 + R() * 260}px;width:${w}px;animation-duration:${dur}s;animation-delay:-${(R() * dur).toFixed(2)}s" viewBox="0 0 220 90"><ellipse cx="70" cy="58" rx="62" ry="28"/><ellipse cx="120" cy="42" rx="52" ry="34"/><ellipse cx="160" cy="60" rx="52" ry="26"/></svg>`;
+  }
+  const nDrops = { shower: 22, rain: 60, storm: 90 }[key] || 0;
+  for (let i = 0; i < nDrops; i++) fx += `<div class="drop" style="left:${R() * 560 - 10}px;animation-delay:-${R().toFixed(2)}s;opacity:${(0.5 + R() * 0.5).toFixed(2)}"></div>`;
+  if (key === 'storm') fx += '<div class="flash"></div>';
+  document.getElementById('fx').innerHTML = fx;
+
+  const later = D.later.length ? `<div class="glass later"><div class="title">Más tarde</div><div class="cols">${D.later.map(col).join('')}</div></div>` : '';
+  document.getElementById('ui').innerHTML = `
+    <div class="loc">${PIN}Buenos Aires</div>
+    <div class="date">${D.date.charAt(0).toUpperCase() + D.date.slice(1)}</div>
+    <div class="temp">${D.temp}°</div>
+    <div class="desc">${LABEL[key] || D.desc}</div>
+    <div class="minmax">↑ ${D.tmax}° / ↓ ${D.tmin}° · Sensación ${D.feels}°</div>
+    <div class="glass headline">${D.headline}</div>
+    <div class="glass"><div class="title">Hora por hora</div><div class="cols">${curvePath(D.strip, 450)}${D.strip.map(col).join('')}</div></div>
+    ${later}
+    <div class="chips">
+      <div class="chip"><b>${D.hum}%</b><span>Humedad</span></div>
+      <div class="chip"><b>${D.wind}</b><span>Viento km/h</span></div>
+      <div class="chip"><b>${D.uv}</b><span>Índice UV</span></div>
+    </div>`;
+}
+
+window.__build = build;
+// Mueve todas las animaciones al instante t (ms): render determinista cuadro a cuadro.
+window.__seek = (ms) => document.getAnimations().forEach((a) => { a.pause(); a.currentTime = ms; });
+</script>
+</body>
+</html>

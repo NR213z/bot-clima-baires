@@ -66,18 +66,21 @@ export function combine(data) {
 const pad = (s, n) => String(s).padStart(n, ' ');
 const mmTxt = (mm) => (mm < 0.1 ? '0' : mm.toFixed(1).replace('.', ','));
 
-function icon(r) {
-  const night = r.h < 6 || r.h >= 20;
-  if (r.storm && r.pop >= 30) return '⛈️';
-  if (r.pop >= 60 || r.mm >= 2) return '🌧️';
-  if (r.pop >= 30 || r.mm >= 0.3) return '🌦️';
-  if (r.cloud < 20) return night ? '🌙' : '☀️';
-  if (r.cloud < 50) return night ? '🌙' : '🌤️';
-  if (r.cloud < 80) return '⛅';
-  return '☁️';
-}
+const EMOJI = { storm: '⛈️', rain: '🌧️', shower: '🌦️', moon: '🌙', sun: '☀️', fewclouds: '🌤️', partly: '⛅', cloud: '☁️' };
 
-function headline(rows) {
+export function iconKey(r) {
+  const night = r.h < 6 || r.h >= 20;
+  if (r.storm && r.pop >= 30) return 'storm';
+  if (r.pop >= 60 || r.mm >= 2) return 'rain';
+  if (r.pop >= 30 || r.mm >= 0.3) return 'shower';
+  if (r.cloud < 20) return night ? 'moon' : 'sun';
+  if (r.cloud < 50) return night ? 'moon' : 'fewclouds';
+  if (r.cloud < 80) return 'partly';
+  return 'cloud';
+}
+const icon = (r) => EMOJI[iconKey(r)];
+
+export function headline(rows) {
   const storm = rows.filter((r) => r.storm && r.pop >= 30);
   const wet = rows.filter((r) => r.pop >= 40 || r.mm >= 0.5);
   const spans = (list) => {
@@ -185,3 +188,31 @@ export default {
     return new Response('ok');
   },
 };
+
+// Datos para la tarjeta animada (se renderiza en enviar-video.mjs).
+export function buildCardData(data, { fromHour = 0, now = new Date() } = {}) {
+  const rows = combine(data);
+  const day = rows.filter((r) => r.h >= fromHour);
+  const cur = data.current;
+  const nowH = Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', hour12: false }).format(now));
+  const curRow = rows.find((r) => r.h === nowH) || rows[0];
+  const strip = day.slice(0, 6);
+  const later = day.slice(6).filter((r, i) => i % 3 === 0).slice(0, 6);
+  const mk = (r) => ({ h: r.h, key: iconKey(r), pop: r0(r.pop), temp: r0(r.temp) });
+  return {
+    date: new Intl.DateTimeFormat('es-AR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(now),
+    temp: r0(cur.temperature_2m),
+    feels: r0(cur.apparent_temperature),
+    desc: wmo(cur.weather_code)[0],
+    key: iconKey({ ...curRow, h: nowH }),
+    night: nowH < 6 || nowH >= 20,
+    tmax: r0(max(rows.map((r) => r.temp))),
+    tmin: r0(min(rows.map((r) => r.temp))),
+    hum: cur.relative_humidity_2m,
+    wind: r0(cur.wind_speed_10m),
+    uv: r0(max(day.map((r) => r.uv)) ?? 0),
+    headline: headline(day).replace(/<[^>]+>/g, '').replace(/^[^\p{L}]+/u, ''),
+    strip: strip.map(mk),
+    later: later.map(mk),
+  };
+}
