@@ -1,0 +1,10 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch();
+const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+p.on('pageerror', (e) => console.log('PAGEERR', e.message));
+p.on('console', (m) => console.log('CONSOLE', m.type(), m.text()));
+p.on('requestfailed', (r) => console.log('REQFAIL', r.url(), r.failure()?.errorText));
+await p.goto('https://bot-clima-baires.nicoautoscaba.workers.dev/', { waitUntil: 'load' });
+await p.waitForTimeout(4000);
+console.log((await p.evaluate(() => document.getElementById('ui').innerText)).slice(0, 300));
+await b.close();

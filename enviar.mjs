@@ -1,6 +1,6 @@
 // Envío diario (GitHub Actions): animación MP4 con la tarjeta del clima; si falla el render, manda el texto.
 import { readFile } from 'node:fs/promises';
-import { fetchWeather, buildMessage, buildCardData } from './src/index.js';
+import { fetchWeather, buildMessage, buildCardData, APP_BUTTON } from './src/index.js';
 import { renderVideo } from './card/render.mjs';
 
 const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: chats } = process.env;
@@ -25,12 +25,13 @@ for (const id of ids) {
     const f = new FormData();
     f.set('chat_id', id);
     f.set('width', '540'); f.set('height', '960'); f.set('duration', '6');
+    f.set('reply_markup', JSON.stringify(APP_BUTTON));
     f.set('animation', new Blob([video], { type: 'video/mp4' }), 'clima.mp4');
     res = await fetch(api('sendAnimation'), { method: 'POST', body: f });
   } else {
     res = await fetch(api('sendMessage'), {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id: id, text: buildMessage(data, { fromHour: h, now }), parse_mode: 'HTML', disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: id, text: buildMessage(data, { fromHour: h, now }), parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: APP_BUTTON }),
     });
   }
   if (!res.ok) throw new Error(`Telegram ${res.status}: ${await res.text()}`);

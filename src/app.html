@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Clima · Buenos Aires</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { min-height: 100%; background: #3a86e0; }
+  body { font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif; color: #fff; overflow-x: hidden; }
+  #sky { position: fixed; inset: 0; background: var(--sky, #3a86e0); transition: background 1s; }
+  #sky::before { content: ''; position: absolute; inset: 0; background: var(--sky2, #6aa9e6); animation: skyshift 8s ease-in-out infinite; }
+  @keyframes skyshift { 0%,100% { opacity: 0 } 50% { opacity: .55 } }
+  #fx { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+
+  .cloud { position: absolute; fill: #fff; opacity: var(--cloud-op, .38); animation: drift linear infinite; }
+  @keyframes drift { from { transform: translateX(-60vw) } to { transform: translateX(130vw) } }
+  .drop { position: absolute; top: 0; width: 2px; height: 24px; border-radius: 2px; background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,.7)); animation: fall 1s linear infinite; }
+  @keyframes fall { from { transform: translateY(-40px) rotate(12deg) } to { transform: translateY(110vh) rotate(12deg) } }
+  .flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: flash 7s infinite; }
+  @keyframes flash { 0%,18%,100% { opacity: 0 } 19% { opacity: .5 } 20% { opacity: .05 } 21% { opacity: .38 } 24% { opacity: 0 } 61% { opacity: 0 } 62% { opacity: .3 } 64% { opacity: 0 } }
+  .star { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff; animation: twinkle 3s ease-in-out infinite; }
+  @keyframes twinkle { 0%,100% { opacity: .15 } 50% { opacity: 1 } }
+  .sun { position: absolute; right: -90px; top: -90px; width: 380px; height: 380px; border-radius: 50%; background: radial-gradient(circle, rgba(255,240,170,.95) 0%, rgba(255,214,102,.55) 30%, rgba(255,214,102,0) 68%); animation: pulse 4s ease-in-out infinite; }
+  .moon { position: absolute; right: 36px; top: 40px; width: 92px; height: 92px; filter: drop-shadow(0 0 20px rgba(244,241,222,.55)); animation: pulse 6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { transform: scale(1); opacity: .88 } 50% { transform: scale(1.1); opacity: 1 } }
+
+  main { position: relative; max-width: 520px; margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 16px 34px; }
+  .loc { display: flex; align-items: center; gap: 8px; font-size: 24px; font-weight: 600; letter-spacing: -.3px; }
+  .loc svg { width: 22px; height: 22px; }
+  .date { margin: 2px 0 0 30px; font-size: 13px; font-weight: 500; opacity: .85; }
+  .temp { margin-top: 10px; font-size: 128px; line-height: 1; font-weight: 200; letter-spacing: -7px; text-shadow: 0 4px 30px rgba(0,0,0,.12); animation: bob 6s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-5px) } }
+  .desc { font-size: 26px; font-weight: 600; letter-spacing: -.3px; }
+  .minmax { margin-top: 10px; font-size: 16px; font-weight: 500; }
+
+  .glass { margin-top: 14px; padding: 14px 14px 12px; border-radius: 24px; background: rgba(255,255,255,.17); border: 1px solid rgba(255,255,255,.28); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 10px 30px rgba(0,0,0,.10); }
+  .headline { font-size: 16px; line-height: 1.32; font-weight: 600; }
+  .title { font-size: 12px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; opacity: .8; margin-bottom: 8px; }
+  .scroller { overflow-x: auto; margin: 0 -6px; padding: 0 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .scroller::-webkit-scrollbar { display: none; }
+  .strip { position: relative; display: flex; }
+  .col { flex: 0 0 62px; text-align: center; font-weight: 500; }
+  .col .h { font-size: 14px; opacity: .9; white-space: nowrap; }
+  .col .h.now { font-weight: 700; opacity: 1; }
+  .col .ic { width: 38px; height: 38px; margin: 4px auto 2px; animation: bob 3s ease-in-out infinite; }
+  .col:nth-child(even) .ic { animation-delay: -1.5s; }
+  .col .pop { font-size: 13px; opacity: .92; display: flex; align-items: center; justify-content: center; gap: 2px; height: 16px; }
+  .col .pop svg { width: 11px; height: 11px; }
+  .col .t { font-size: 18px; font-weight: 700; margin-top: 34px; }
+  .col.newday { border-left: 1px solid rgba(255,255,255,.3); }
+  .curve { position: absolute; left: 0; top: 84px; height: 34px; overflow: visible; }
+  .curve path { fill: none; stroke: #ffd84d; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  .curve circle { fill: #fff; }
+
+  .day { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-top: 1px solid rgba(255,255,255,.18); }
+  .day:first-of-type { border-top: 0; }
+  .day .n { flex: 0 0 82px; font-size: 16px; font-weight: 600; }
+  .day .ic { width: 30px; height: 30px; }
+  .day .p { flex: 0 0 52px; font-size: 13px; opacity: .92; display: flex; align-items: center; gap: 3px; }
+  .day .p svg { width: 11px; height: 11px; }
+  .day .r { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+  .day .bar { flex: 1; height: 5px; border-radius: 4px; background: rgba(255,255,255,.25); position: relative; overflow: hidden; }
+  .day .bar i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, #7cc4ff, #ffd84d); }
+  .day .lo { opacity: .8; width: 28px; text-align: right; }
+  .day .hi { width: 28px; }
+
+  .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  .chip { padding: 11px 6px; border-radius: 18px; text-align: center; background: rgba(255,255,255,.17); border: 1px solid rgba(255,255,255,.25); }
+  .chip b { display: block; font-size: 20px; font-weight: 700; }
+  .chip span { font-size: 11px; opacity: .85; letter-spacing: .4px; text-transform: uppercase; }
+  .foot { margin-top: 16px; text-align: center; font-size: 12px; opacity: .7; line-height: 1.5; }
+  #err { display: none; margin-top: 12px; padding: 10px 14px; border-radius: 14px; background: rgba(0,0,0,.28); font-size: 14px; }
+  .fade { animation: fadein .5s ease both; }
+  @keyframes fadein { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+</style>
+</head>
+<body>
+<div id="sky"></div>
+<div id="fx"></div>
+<main id="ui"><div class="loc" style="margin-top:40vh;justify-content:center">Cargando clima…</div></main>
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const SKY = {
+  sun:       ['linear-gradient(180deg,#2f8df0 0%,#69b8f7 55%,#a9dcff 100%)', '#5fb0f5', '#2f8df0'],
+  fewclouds: ['linear-gradient(180deg,#3a86e0 0%,#72b2ee 55%,#b4d8f6 100%)', '#6aa9e6', '#3a86e0'],
+  partly:    ['linear-gradient(180deg,#4a7fc0 0%,#7fa7d3 55%,#b8cfe6 100%)', '#7399c6', '#4a7fc0'],
+  cloud:     ['linear-gradient(180deg,#5d7491 0%,#8497b0 55%,#b0bccc 100%)', '#7d8fa8', '#5d7491'],
+  shower:    ['linear-gradient(180deg,#4a6786 0%,#6d87a4 55%,#97abc0 100%)', '#62809f', '#4a6786'],
+  rain:      ['linear-gradient(180deg,#34495f 0%,#52687f 55%,#7b8fa3 100%)', '#465d75', '#34495f'],
+  storm:     ['linear-gradient(180deg,#1f2433 0%,#3a3f57 55%,#5c6179 100%)', '#2c3146', '#1f2433'],
+  night:     ['linear-gradient(180deg,#0b1535 0%,#1b2a5e 55%,#34477f 100%)', '#142048', '#0b1535'],
+};
+const LABEL = { sun: 'Despejado', fewclouds: 'Mayormente despejado', partly: 'Parcialmente nublado', cloud: 'Nublado', shower: 'Chubascos aislados', rain: 'Lluvia', storm: 'Tormenta', moon: 'Despejado', night: 'Despejado' };
+const ICONS = {
+  sun:  '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="9" fill="#ffd84d"/><g stroke="#ffd84d" stroke-width="3" stroke-linecap="round"><path d="M24 4v6M24 38v6M4 24h6M38 24h6M10 10l4 4M34 34l4 4M38 10l-4 4M14 34l-4 4"/></g></svg>',
+  moon: '<svg viewBox="0 0 48 48"><path d="M32 6a18 18 0 1 0 10 30A15 15 0 0 1 32 6z" fill="#f4f1de"/></svg>',
+  cloud:'<svg viewBox="0 0 48 48"><path d="M14 36a9 9 0 0 1-1-17.9A12 12 0 0 1 36 17a9.5 9.5 0 0 1 1 19z" fill="#eef3f9"/></svg>',
+  fewclouds:'<svg viewBox="0 0 48 48"><circle cx="18" cy="17" r="8" fill="#ffd84d"/><path d="M16 38a8 8 0 0 1-1-15.9A11 11 0 0 1 36 24a8.5 8.5 0 0 1 1 14z" fill="#f2f6fb"/></svg>',
+  partly:'<svg viewBox="0 0 48 48"><circle cx="17" cy="16" r="7" fill="#ffd84d"/><path d="M15 39a9 9 0 0 1-1-17.9A12 12 0 0 1 37 24a9 9 0 0 1 1 15z" fill="#e6edf6"/></svg>',
+  shower:'<svg viewBox="0 0 48 48"><path d="M14 30a8 8 0 0 1-1-15.9A11 11 0 0 1 34 17a8.5 8.5 0 0 1 1 13z" fill="#dbe5f0"/><g stroke="#7cc4ff" stroke-width="3" stroke-linecap="round"><path d="M16 36l-2 6M25 36l-2 6M34 36l-2 6"/></g></svg>',
+  rain: '<svg viewBox="0 0 48 48"><path d="M14 29a8 8 0 0 1-1-15.9A11 11 0 0 1 34 16a8.5 8.5 0 0 1 1 13z" fill="#c4d1e0"/><g stroke="#5db4ff" stroke-width="3" stroke-linecap="round"><path d="M14 34l-3 8M22 34l-3 8M30 34l-3 8M38 34l-3 8"/></g></svg>',
+  storm:'<svg viewBox="0 0 48 48"><path d="M14 28a8 8 0 0 1-1-15.9A11 11 0 0 1 34 15a8.5 8.5 0 0 1 1 13z" fill="#aab6c8"/><path d="M26 27l-8 12h6l-3 8 11-14h-6z" fill="#ffd84d"/></svg>',
+};
+const DROP = '<svg viewBox="0 0 12 12"><path d="M6 1C6 1 2 5.5 2 8a4 4 0 0 0 8 0C10 5.5 6 1 6 1z" fill="#bfe4ff"/></svg>';
+const PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>';
+
+function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+
+let lastSkyKey = null;
+function paintSky(key, night) {
+  const k = night && (key === 'sun' || key === 'fewclouds' || key === 'moon') ? 'night' : key;
+  if (k === lastSkyKey) return;
+  lastSkyKey = k;
+  const pal = SKY[k] || SKY.cloud;
+  const sky = document.getElementById('sky');
+  sky.style.setProperty('--sky', pal[0]);
+  sky.style.setProperty('--sky2', pal[1]);
+  document.documentElement.style.background = pal[2];
+  document.body.style.setProperty('--cloud-op', k === 'sun' ? 0 : ['fewclouds', 'partly'].includes(k) ? 0.3 : 0.38);
+  if (tg) { try { tg.setHeaderColor(pal[2]); tg.setBackgroundColor(pal[2]); } catch (e) {} }
+
+  const R = rnd(11);
+  let fx = '';
+  if (k === 'sun' || k === 'fewclouds') fx += '<div class="sun"></div>';
+  if (k === 'night') {
+    fx += '<svg class="moon" viewBox="0 0 48 48"><path d="M32 6a18 18 0 1 0 10 30A15 15 0 0 1 32 6z" fill="#f4f1de"/></svg>';
+    for (let i = 0; i < 50; i++) fx += `<div class="star" style="left:${R() * 100}%;top:${R() * 60}%;animation-delay:-${(R() * 3).toFixed(2)}s"></div>`;
+  }
+  const nClouds = { sun: 0, fewclouds: 2, partly: 4, cloud: 6, shower: 5, rain: 6, storm: 6, night: 1 }[k];
+  for (let i = 0; i < nClouds; i++) {
+    const dur = 40 + R() * 40, w = 200 + R() * 160;
+    fx += `<svg class="cloud" style="top:${R() * 38}%;width:${w}px;animation-duration:${dur.toFixed(0)}s;animation-delay:-${(R() * dur).toFixed(1)}s" viewBox="0 0 220 90"><ellipse cx="70" cy="58" rx="62" ry="28"/><ellipse cx="120" cy="42" rx="52" ry="34"/><ellipse cx="160" cy="60" rx="52" ry="26"/></svg>`;
+  }
+  const nDrops = { shower: 22, rain: 60, storm: 90 }[k] || 0;
+  for (let i = 0; i < nDrops; i++) fx += `<div class="drop" style="left:${(R() * 105).toFixed(1)}%;animation-delay:-${R().toFixed(2)}s;opacity:${(0.5 + R() * 0.5).toFixed(2)}"></div>`;
+  if (k === 'storm') fx += '<div class="flash"></div>';
+  document.getElementById('fx').innerHTML = fx;
+}
+
+const pad2 = (n) => String(n).padStart(2, '0');
+function hourCol(r, i) {
+  const newday = i > 0 && r.h === 0;
+  const label = i === 0 ? 'Ahora' : `${pad2(r.h)}:00`;
+  return `<div class="col${newday ? ' newday' : ''}"><div class="h${i === 0 ? ' now' : ''}">${label}</div><div class="ic">${ICONS[r.key]}</div><div class="pop">${DROP}${r.pop}%</div><div class="t">${r.temp}°</div></div>`;
+}
+function curve(list) {
+  const w = 62 * list.length, ts = list.map((r) => r.temp), lo = Math.min(...ts), span = Math.max(Math.max(...ts) - lo, 2);
+  const pts = list.map((r, i) => [62 * i + 31, 30 - ((r.temp - lo) / span) * 22]);
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+  return `<svg class="curve" width="${w}" height="38" viewBox="0 0 ${w} 38"><path d="${d}"/>${pts.map((p) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.4"/>`).join('')}</svg>`;
+}
+function dayRow(d, lo, hi) {
+  const span = Math.max(hi - lo, 1), l = ((d.tmin - lo) / span) * 100, r = ((d.tmax - lo) / span) * 100;
+  return `<div class="day"><div class="n">${d.name}</div><div class="ic">${ICONS[d.key]}</div><div class="p">${DROP}${d.pop}%</div><div class="r"><span class="lo">${d.tmin}°</span><div class="bar"><i style="left:${l}%;right:${100 - r}%"></i></div><span class="hi">${d.tmax}°</span></div></div>`;
+}
+
+function render(D) {
+  paintSky(D.key, D.night);
+  const key = D.night && (D.key === 'sun' || D.key === 'fewclouds' || D.key === 'moon') ? 'night' : D.key;
+  const lo = Math.min(...D.days.map((d) => d.tmin)), hi = Math.max(...D.days.map((d) => d.tmax));
+  const scrollPos = (document.querySelector('.scroller') || {}).scrollLeft || 0;
+  document.getElementById('ui').innerHTML = `
+    <div class="loc">${PIN}Buenos Aires</div>
+    <div class="date">${D.date.charAt(0).toUpperCase() + D.date.slice(1)}</div>
+    <div class="temp">${D.temp}°</div>
+    <div class="desc">${LABEL[key] || ''}</div>
+    <div class="minmax">↑ ${D.tmax}° / ↓ ${D.tmin}° · Sensación ${D.feels}°</div>
+    <div class="glass headline">${D.headline}</div>
+    <div class="glass"><div class="title">Hora por hora</div><div class="scroller"><div class="strip">${curve(D.hourly)}${D.hourly.map(hourCol).join('')}</div></div></div>
+    <div class="glass"><div class="title">Próximos días</div>${D.days.map((d) => dayRow(d, lo, hi)).join('')}</div>
+    <div class="chips">
+      <div class="chip"><b>${D.hum}%</b><span>Humedad</span></div>
+      <div class="chip"><b>${D.wind}</b><span>Viento km/h</span></div>
+      <div class="chip"><b>${D.uv}</b><span>Índice UV</span></div>
+    </div>
+    <div id="err"></div>
+    <div class="foot">Actualizado ${D.updated} h · se renueva solo cada 5 minutos<br>Ahora: ${D.obs ? 'observado en ' + D.obs : 'estimado por modelo'} · Pronóstico: ECMWF · GFS · ICON</div>`;
+  const sc = document.querySelector('.scroller'); if (sc) sc.scrollLeft = scrollPos;
+}
+
+let first = true;
+async function load() {
+  try {
+    const r = await fetch('/api/clima', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const D = await r.json();
+    if (D.error) throw new Error(D.error);
+    render(D);
+    if (first && tg && tg.HapticFeedback) { try { tg.HapticFeedback.impactOccurred('light'); } catch (e) {} }
+    first = false;
+  } catch (e) {
+    const el = document.getElementById('err');
+    if (el) { el.style.display = 'block'; el.textContent = 'No pude actualizar el clima. Reintento en un momento.'; }
+    else document.getElementById('ui').innerHTML = '<div class="loc" style="margin-top:40vh;justify-content:center">No pude cargar el clima</div>';
+  }
+}
+load();
+setInterval(load, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>
