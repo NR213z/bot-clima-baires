@@ -1,0 +1,17 @@
+name: Clima diario
+on:
+  schedule:
+    # 08:40 UTC = 05:40 hora de Buenos Aires; GitHub suele demorar 10-30 min, así llega ~6:00.
+    - cron: '40 8 * * *'
+  workflow_dispatch:
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node enviar.mjs
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
